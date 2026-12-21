@@ -151,3 +151,51 @@ def test_ACC_010_gate_runs_before_body_validation(client, access_gate):
     """An invalid body doesn't reveal the route: still 404 without a token."""
     assert client.post("/capture", json={"duration": 999}).status_code == 404
     assert client.post("/capture", content=b"not json").status_code == 404
+
+
+# --- Paths the Access app and this server could read differently ---------------
+# Cloudflare Access matches the URL as sent; the server decodes it before routing.
+# So an encoded slash, or a trailing newline that Starlette's route patterns let
+# through, can skip the Access login and still reach a gated route. The owner check
+# holds regardless (ACC-001…005); main._odd_path refuses these paths too, so Access
+# stays a real second layer. A valid token is used on purpose: the refusal must not
+# depend on the token check.
+
+ODD_PATHS = [
+    ("GET", "/api%2Fschema-audit"),
+    ("GET", "/api%2fschema-audit"),
+    ("GET", "/api/schema-audit%0A"),
+    ("GET", "/me%0A"),
+    ("GET", "/me%0D"),
+    ("GET", "/me%00"),
+    ("POST", "/capture%0A?duration=2"),
+    ("GET", "/%2Fme"),
+    ("GET", "/samples%2Faudio%2Fx.opus"),
+]
+
+
+@pytest.mark.parametrize("method,path", ODD_PATHS)
+def test_ACC_011_odd_paths_are_refused_even_with_a_valid_token(
+        client, method, path, access_gate, no_mic):
+    token = access_gate()
+    for headers in ({}, {HEADER: token}):
+        res = (client.post(path, headers=headers) if method == "POST"
+               else client.get(path, headers=headers, follow_redirects=False))
+        assert res.status_code == 404, (path, headers)
+        assert res.json() == {"detail": "Not Found"}
+
+
+def test_ACC_012_the_refusal_still_carries_the_security_headers(client):
+    res = client.get("/api%2Fschema-audit")
+    assert res.status_code == 404
+    assert "default-src 'self'" in res.headers["content-security-policy"]
+    assert res.headers["x-content-type-options"] == "nosniff"
+
+
+def test_ACC_013_ordinary_paths_and_encoded_query_strings_are_untouched(client, access_gate):
+    token = access_gate()
+    assert client.get("/api/schema-audit", headers={HEADER: token}).status_code == 200
+    assert client.get("/me", headers={HEADER: token}, follow_redirects=False).status_code == 303
+    # An encoded slash in the query string is not part of the path.
+    assert client.get("/samples?next=a%2Fb").status_code == 200
+    assert client.get("/api/health").status_code == 200

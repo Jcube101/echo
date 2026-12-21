@@ -287,11 +287,31 @@ async def _visitor_cookie(request: Request, call_next):
     return response
 
 
+def _odd_path(scope) -> bool:
+    """A path the Access app and this server could read differently.
+
+    Cloudflare Access matches its paths on the URL as sent, but the server
+    decodes it before routing, so `/api%2Fschema-audit` skips the Access login
+    and still reaches `/api/schema-audit`, and Starlette's route patterns let
+    a trailing newline (`/me%0A`) through to `/me`. The owner check still
+    answers 404, but an Access app is only a second layer if no request can
+    step round it. Echo never needs an encoded slash or a control character in
+    a path, so refuse both outright (query strings are not part of the path).
+    """
+    if b"%2f" in (scope.get("raw_path") or b"").lower():
+        return True
+    return any(ord(ch) < 32 or ord(ch) == 127 for ch in scope["path"])
+
+
 # Declared last, so it is the outermost middleware: every response gets the
-# headers, including 404s, 429s and static files.
+# headers, including 404s, 429s and static files. The refusal of odd paths
+# lives here for that reason: its 404 carries the headers too.
 @app.middleware("http")
 async def _security_headers(request: Request, call_next):
-    response = await call_next(request)
+    if _odd_path(request.scope):
+        response = JSONResponse({"detail": "Not Found"}, status_code=404)
+    else:
+        response = await call_next(request)
     for name, value in SECURITY_HEADERS.items():
         response.headers.setdefault(name, value)
     return response

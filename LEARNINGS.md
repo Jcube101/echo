@@ -910,6 +910,38 @@ been seen. Android Chrome is confirmed by Job: browser recording (Record,
 10 s), the Pi mic, and the installed PWA. Treat any iOS report as a first
 test, not a regression.
 
+### A path-scoped Access app is not a boundary (2026-12-22)
+Cloudflare Access matches its paths on the URL as sent. Echo's server decodes
+the URL before routing, so some requests skip the Access login and still reach
+the route behind it. Found by sending read-only GETs without signing in:
+
+- `/api%2Fschema-audit`: Access does not read `%2F` as a slash, uvicorn does.
+  The same goes for `%2f`.
+- `/me%0A`, `/capture%0A`, `/api/schema-audit%0A`: a trailing encoded newline
+  is not part of the path to Access, but Starlette's route patterns end in `$`,
+  which matches before a final newline. This reaches even the one-segment
+  paths, so "no slash to encode" is not a defence.
+
+Nothing protected was reachable: every gated route checks the signed token
+itself (`access.require_owner`) and answers 404. A live 404 cannot tell you
+which layer refused, because a request that matches no route falls through to
+StaticFiles and gets the same `{"detail":"Not Found"}`. The proof is in-process:
+the encoded path answers 200 with a valid token and 404 without one (ACC-011).
+
+`main._odd_path` now refuses any path with an encoded slash or a control
+character, in `_security_headers` so the 404 still carries the headers. Echo
+never needs either in a path. Rules for later work:
+
+- Keep the owner check on every gated route. It is the gate; Access is a second
+  layer in front of it.
+- Never rely on a path-scoped Access app alone for a new route, and test any
+  new gated route with an encoded variant and a valid token.
+- Query strings are not part of the path, so `?next=a%2Fb` is fine.
+- Still open, and only reachable from behind Access or the host itself: a
+  `POST /capture` with a malformed JSON body and a JSON content type answers
+  422 before the owner check runs, because FastAPI parses the body first.
+  ACC-010 only covers a body with no JSON content type.
+
 ## Manual follow-ups for Job
 
 - **Browser-recording from a real phone (Phase 4):** the `MediaRecorder` flow
