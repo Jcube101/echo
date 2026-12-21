@@ -4,7 +4,7 @@ Operational guide for Claude Code sessions in this repo. These rules are
 binding in every session, not just the initial build.
 
 **Living document** — jointly maintained by Job and Claude Code sessions.
-Last updated: 2026-11-13.
+Last updated: 2026-12-22.
 
 ---
 
@@ -175,6 +175,11 @@ Echo is public, with no logins. These hold in every later session:
   `ECHO_CF_TEAM_DOMAIN` are unset. Those two values live only in a private
   env file outside the repo (path in `CLAUDE.local.md`) — never in git, never
   printed in a report.
+- **A path-scoped Access app is only a second layer.** Encoded slashes and
+  trailing newlines can skip it (LEARNINGS.md "A path-scoped Access app is not a
+  boundary"), so every gated route keeps its own owner check, and
+  `main._odd_path` refuses such paths. Never drop either; test a new gated route
+  with an encoded variant and a valid token (ACC-011).
 - **One Pi mic capture at a time, tracked by the server** (`_capture` in
   `main.py`, under `_capture_lock`). `DELETE /capture?action=cancel|stop`
   must stay safe at any moment: a no-op when nothing runs or it was already
