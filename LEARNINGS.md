@@ -944,37 +944,50 @@ never needs either in a path. Rules for later work:
 
 ## Manual follow-ups for Job
 
-- **Browser-recording from a real phone (Phase 4):** the `MediaRecorder` flow
-  (tap Record → 60s countdown → auto-stop → POST → render) cannot be exercised
-  in headless Chromium (no real mic). The *wiring* is verified by driving a
-  real file upload through the identical `uploadAudio → /upload → render` code
-  path. **Please test live from an Android phone at `echo.job-joseph.com`**,
-  and note any iOS Safari quirks (mime is `audio/mp4` there) in this file.
-- ~~**PWA install (Design v2 S1, 2026-11-12):** install on Android Chrome and
-  confirm it opens at `/app`; confirm `/app?record=1` starts recording.~~
-  **Done — Job confirmed both on his Android phone, 2026-11-12.**
-- ~~**Phone app (Design v2 S3, 2026-11-12):** record end to end on the
-  Android phone, and check Cancel discards.~~ **Done — Job confirmed both,
-  2026-11-12.**
-- ~~**Lighthouse on the landing page (Design v2 S4, 2026-11-12):** the
-  "accessibility ≥ 95" score was not measured.~~ **Done 2026-11-12 —
-  Lighthouse added as a dev dependency; `npm run lighthouse` scores 100 on
-  mobile and desktop.**
-- **Public launch (v1.7, 2026-11-13) — needs Job:**
-  1. Cloudflare Access: create the self-hosted application for
-     `echo.job-joseph.com` covering `/me`, `/capture` and `/api/schema-audit`
-     (Allow, your email only, one-time PIN, session 1 month); put the AUD tag
-     and team domain in the private Access env file; then
-     `sudo -n systemctl restart echo`. Until then the Pi mic is off for
-     everyone, you included.
-  2. ~~Sign in at `https://echo.job-joseph.com/me` and record with the Pi mic.~~
-     **Done: Job, 2026-11-13, phone and desktop.**
-  3. ~~Record on Android Chrome~~ **Done: Job, 2026-11-13 (Record button,
-     10 s).** iPhone: **not tested, no device available** (known gap above).
-  4. ~~Decide the Cloudflare Web Analytics question.~~ **Decided 2026-11-13:
-     keep it; the CSP allows its two origins.**
-  5. ~~A free uptime check on `https://echo.job-joseph.com/api/health`.~~
-     **Done: Job set it up, 2026-11-13; it reports OK.**
-  6. Optional: `MaxRetentionSec=14day` for journald (Echo no longer logs IP
-     addresses, but the journal has no time limit); a Cloudflare rate-limiting
-     rule on `/upload` as an outer guard; enabling the memory cgroup.
+Tidied 2026-12-22: open items first, finished ones kept below with who and when.
+
+### Still open
+
+- **iPhone / iOS Safari:** nobody has run Echo on an iPhone (no device
+  available). Browser recording there uses `audio/mp4`, and the PWA install
+  path, the Secure cookie and `<dialog>` are all unseen. See "Known gap: iOS
+  Safari is untested". When someone tests it, note any quirks in this file.
+- **Optional hardening from the v1.7 launch** (none of it blocks anything).
+  Checked 2026-12-22:
+  - `MaxRetentionSec=14day` for journald: **not set** (the journal has no time
+    limit; Echo no longer logs IP addresses).
+  - Enabling the memory cgroup: **still off** (the kernel boots with it
+    disabled, so `MemoryMax` in the unit does nothing).
+  - A Cloudflare rate-limiting rule on `/upload` as an outer guard: **not
+    checked** (it lives in the Cloudflare dashboard).
+- **Decision for Job (2026-12-22):** `POST /capture` with a malformed JSON body
+  and a JSON content type answers 422 before the owner check runs. Details and
+  the fix in "A path-scoped Access app is not a boundary".
+
+### Done
+
+- **Browser recording from an Android phone (Phase 4):** the `MediaRecorder`
+  flow (tap Record, 60 s countdown, auto-stop, POST, render) cannot run in
+  headless Chromium (no real mic), so its wiring was verified by driving a real
+  file upload through the identical `uploadAudio → /upload → render` path.
+  Confirmed live on Android Chrome by Job, 2026-11-13 (Record button, 10 s).
+- **PWA install (Design v2 S1):** installs on Android Chrome, opens at `/app`,
+  and `/app?record=1` starts recording. Job, 2026-11-12.
+- **Phone app (Design v2 S3):** records end to end on the Android phone, and
+  Cancel discards. Job, 2026-11-12.
+- **Lighthouse on the landing page (Design v2 S4):** the "accessibility ≥ 95"
+  score was not measured at first. 2026-11-12: Lighthouse added as a dev
+  dependency; `npm run lighthouse` scores 100 on mobile and desktop.
+- **Public launch (v1.7):**
+  - Cloudflare Access application for `echo.job-joseph.com` covering `/me`,
+    `/capture` and `/api/schema-audit` (Allow, owner's email only, one-time
+    PIN, session 1 month), with the AUD tag and team domain in the private
+    Access env file. Created 2026-11-13; all three paths still show the Access
+    login, checked 2026-12-22. (Until it exists the Pi mic is off for
+    everyone, the owner included.)
+  - Signed in at `https://echo.job-joseph.com/me` and recorded with the Pi mic:
+    Job, 2026-11-13, phone and desktop.
+  - Cloudflare Web Analytics: decided 2026-11-13 to keep it; the CSP allows its
+    two origins.
+  - Free uptime check on `https://echo.job-joseph.com/api/health`: Job set it
+    up 2026-11-13; it reports OK.
